@@ -1379,7 +1379,7 @@
 <input name="Consentimiento" required="" type="checkbox" value="Aceptado"/>
 <span>Autorizo a Smart Visa HN a utilizar la información proporcionada para contactarme y brindarme asesoría sobre los servicios solicitados. *</span>
 </label>
-<button type="submit">ENVIAR PERFIL DE EVALUACION</button>
+<button type="submit">GENERAR PDF Y ENVIAR</button>
 </form>
 <div class="pie">Smart Visa HN · Conectando vidas</div>
 </main>
@@ -1745,7 +1745,7 @@
             }, 500);
         }
     
-        // GENERA EL PERFIL EN PDF Y PERMITE COMPARTIRLO POR WHATSAPP
+        // GENERA EL PERFIL EN PDF Y PERMITE ENVIARLO POR CORREO
         async function enviarPerfilWhatsApp(event) {
             event.preventDefault();
 
@@ -1835,28 +1835,45 @@
                     pagebreak: { mode: ['avoid-all', 'css', 'legacy'] }
                 };
                 const blobPDF = await html2pdf().set(opcionesPDF).from(contenedorPDF).outputPdf('blob');
-                const archivo = new File([blobPDF], nombreArchivo, { type: 'application/pdf' });
-                const mensajeWhatsApp = 'Hola Smart Visa HN, adjunto mi formulario de evaluación de perfil en formato PDF.';
-                const enlaceWhatsApp = 'https://wa.me/50431512768?text=' + encodeURIComponent(mensajeWhatsApp);
 
-                if (navigator.share && navigator.canShare && navigator.canShare({ files: [archivo] })) {
-                    await navigator.share({
-                        files: [archivo],
-                        title: 'Evaluación de perfil - Smart Visa HN',
-                        text: mensajeWhatsApp
-                    });
-                } else {
-                    const urlPDF = URL.createObjectURL(blobPDF);
-                    const enlaceDescarga = document.createElement('a');
-                    enlaceDescarga.href = urlPDF;
-                    enlaceDescarga.download = nombreArchivo;
-                    document.body.appendChild(enlaceDescarga);
-                    enlaceDescarga.click();
-                    enlaceDescarga.remove();
-                    setTimeout(() => URL.revokeObjectURL(urlPDF), 60000);
-                    window.open(enlaceWhatsApp, '_blank');
-                    alert('El formulario se descargó en PDF. En WhatsApp, adjunte el archivo PDF descargado para enviarlo a Smart Visa HN.');
-                }
+                // Descargar una copia PDF para que el solicitante pueda adjuntarla en WhatsApp si lo desea.
+                const urlPDF = URL.createObjectURL(blobPDF);
+                const enlaceDescarga = document.createElement('a');
+                enlaceDescarga.href = urlPDF;
+                enlaceDescarga.download = nombreArchivo;
+                document.body.appendChild(enlaceDescarga);
+                enlaceDescarga.click();
+                enlaceDescarga.remove();
+                setTimeout(() => URL.revokeObjectURL(urlPDF), 60000);
+
+                // Preparar todas las respuestas como texto para el chat oficial de WhatsApp.
+                const lineasRespuestas = [];
+                Array.from(formulario.querySelectorAll('input, select, textarea')).forEach(control => {
+                    if (!control.name || control.name === '_honey' || control.type === 'hidden' || control.type === 'button' || control.type === 'submit') return;
+                    if (control.type === 'checkbox') {
+                        lineasRespuestas.push(`${control.name}: ${control.checked ? 'Aceptado' : 'No aceptado'}`);
+                        return;
+                    }
+                    const etiqueta = formulario.querySelector(`label[for="${control.id}"]`);
+                    const pregunta = etiqueta ? etiqueta.textContent.replace('*', '').trim() : control.name;
+                    let respuesta = control.tagName === 'SELECT'
+                        ? (control.selectedOptions?.[0]?.textContent.trim() || '')
+                        : String(control.value || '').trim();
+                    if (!respuesta || respuesta === 'Seleccione') respuesta = 'No especificado';
+                    lineasRespuestas.push(`${pregunta}: ${respuesta}`);
+                });
+
+                const mensajeWhatsApp = [
+                    'Hola Smart Visa HN. Deseo enviar mi formulario de evaluación de perfil.',
+                    '',
+                    ...lineasRespuestas,
+                    '',
+                    'También descargué el formulario completo en PDF. Si es necesario, lo adjuntaré a este chat.'
+                ].join('\n');
+                const numeroWhatsApp = '50431512768';
+                const enlaceWhatsApp = `https://wa.me/${numeroWhatsApp}?text=${encodeURIComponent(mensajeWhatsApp)}`;
+                window.open(enlaceWhatsApp, '_blank', 'noopener,noreferrer');
+                alert('Tus respuestas están listas en WhatsApp y se descargó una copia del formulario en PDF. Revisa el mensaje y pulsa ENVIAR en WhatsApp. Si deseas adjuntar el PDF, selecciónalo desde tus descargas.');
             } catch (error) {
                 console.error('Error al generar o compartir el PDF:', error);
                 alert('No se pudo generar o compartir el PDF. Verifique su conexión e inténtelo nuevamente.');
